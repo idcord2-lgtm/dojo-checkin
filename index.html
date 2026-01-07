@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>道館行動點名系統</title>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary: #007bff; --success: #28a745; --danger: #dc3545; --bg: #f8f9fa; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 10px; background-color: var(--bg); }
+        .container { max-width: 600px; margin: auto; }
+        h2 { text-align: center; color: #333; margin: 15px 0; }
+        
+        /* 區塊樣式 */
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        h3 { margin-top: 0; font-size: 1.1rem; border-left: 4px solid var(--primary); padding-left: 8px; }
+
+        /* 表單優化 */
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        button { width: 100%; padding: 12px; font-size: 16px; font-weight: bold; cursor: pointer; border: none; border-radius: 8px; transition: 0.2s; margin-top: 5px; }
+        
+        .btn-add { background: var(--primary); color: white; }
+        .btn-checkin { background: var(--success); color: white; margin-bottom: 5px; }
+        .btn-delete { background: #eee; color: var(--danger); font-size: 14px; }
+        .btn-export { background: #333; color: white; margin-top: 15px; }
+
+        /* 學員卡片清單 (手機端顯示) */
+        .student-item { 
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px; border-bottom: 1px solid #eee; 
+        }
+        .student-info { flex-grow: 1; }
+        .student-name { font-weight: bold; font-size: 1.1rem; display: block; }
+        .student-tag { font-size: 0.8rem; color: #666; background: #eee; padding: 2px 6px; border-radius: 4px; }
+        .student-actions { display: flex; flex-direction: column; gap: 5px; }
+
+        /* 紀錄表 */
+        .record-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+        .record-table th { background: #eee; padding: 8px; text-align: left; }
+        .record-table td { padding: 8px; border-bottom: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🥋 道館點名系統</h2>
+
+    <div class="card">
+        <h3>新增學員</h3>
+        <input type="text" id="stuName" placeholder="請輸入姓名" autocomplete="off">
+        <select id="stuLevel">
+            <option value="白帶">白帶</option>
+            <option value="黃帶">黃帶</option>
+            <option value="藍帶">藍帶</option>
+            <option value="紅帶">紅帶</option>
+            <option value="黑帶">黑帶</option>
+        </select>
+        <button class="btn-add" onclick="addStudent()">確認新增</button>
+    </div>
+
+    <div class="card">
+        <h3>學員名單</h3>
+        <div id="studentList">
+            </div>
+    </div>
+
+    <div class="card">
+        <h3>今日紀錄</h3>
+        <button class="btn-export" onclick="exportToExcel()">📲 匯出 Excel 報表</button>
+        <table class="record-table">
+            <thead>
+                <tr><th>姓名</th><th>時間</th></tr>
+            </thead>
+            <tbody id="recordList"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let students = JSON.parse(localStorage.getItem('students')) || [];
+    let attendance = [];
+
+    renderStudents();
+
+    function addStudent() {
+        const name = document.getElementById('stuName').value.trim();
+        const level = document.getElementById('stuLevel').value;
+        if (!name) return alert("請輸入學員姓名");
+
+        students.push({ id: Date.now(), name, level });
+        saveAndRender();
+        document.getElementById('stuName').value = '';
+    }
+
+    function deleteStudent(id) {
+        if(confirm("確定要刪除這位學員嗎？")) {
+            students = students.filter(s => s.id !== id);
+            saveAndRender();
+        }
+    }
+
+    function checkIn(name, level) {
+        const now = new Date();
+        const timeStr = `${now.getHours()}:${now.getMinutes().toString().padStart(2, '0')}`;
+        const fullDate = now.toLocaleDateString();
+        
+        attendance.unshift({ 姓名: name, 等級: level, 日期: fullDate, 簽到時間: timeStr });
+        renderRecords();
+        alert(`${name} 簽到成功！`);
+    }
+
+    function saveAndRender() {
+        localStorage.setItem('students', JSON.stringify(students));
+        renderStudents();
+    }
+
+    function renderStudents() {
+        const list = document.getElementById('studentList');
+        if (students.length === 0) {
+            list.innerHTML = `<p style="color: #999; text-align: center;">尚無學員，請由上方新增</p>`;
+            return;
+        }
+        list.innerHTML = students.map(s => `
+            <div class="student-item">
+                <div class="student-info">
+                    <span class="student-name">${s.name}</span>
+                    <span class="student-tag">${s.level}</span>
+                </div>
+                <div class="student-actions">
+                    <button class="btn-checkin" onclick="checkIn('${s.name}', '${s.level}')">簽到</button>
+                    <button class="btn-delete" onclick="deleteStudent(${s.id})">刪除</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderRecords() {
+        const list = document.getElementById('recordList');
+        list.innerHTML = attendance.map(r => `
+            <tr>
+                <td><strong>${r.姓名}</strong> (${r.等級})</td>
+                <td>${r.簽到時間}</td>
+            </tr>
+        `).join('');
+    }
+
+    function exportToExcel() {
+        if (attendance.length === 0) return alert("還沒有任何簽到紀錄喔！");
+        const worksheet = XLSX.utils.json_to_sheet(attendance);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "點名紀錄");
+        XLSX.writeFile(workbook, `道館點名_${new Date().getMonth()+1}月${new Date().getDate()}日.xlsx`);
+    }
+</script>
+
+</body>
+</html>
